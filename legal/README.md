@@ -6,3 +6,11 @@ The repository's original work is licensed as described in its root README and L
 The notices are a snapshot of the current dependencies. Update them when changing bundled dependencies. A binary distribution must include the applicable notices and any source required by its component licenses.
 
 See [DISCLAIMER.md](../DISCLAIMER.md) for head-unit risks and warranty and liability terms.
+
+## KOMBI video
+
+The [PiP driver](../src/kombi/factory/) and its [shared Guidance encoder](../include/nbt/process/guidance_body.hpp)
+are licensed under [MPL-2.0](../LICENSE). The driver combines the fork author's
+G30 Screen and DisplaySink work with Manager's typed navigation models.
+The [capture comparison](../docs/pip-evidence.md) documents the field sources
+and emulator results. Earlier releases retain their original terms.

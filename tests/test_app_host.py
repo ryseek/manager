@@ -2698,6 +2698,62 @@ event("exit")
         self.wait_for(lambda: features.read_bytes()[2:3] not in (b'', b'\x00'))
         return command, route, features
 
+    def test_full_size_hud_map_datagram(self):
+        self.script_app(
+            "import socket, struct\n"
+            "assert 'NBT_KOMBI_FD' not in os.environ\n"
+            "c = socket.socket(fileno=int(os.environ['NBT_HUD_FD']))\n"
+            "while True:\n"
+            "    os.write(3, b'R')\n"
+            "    c.send(struct.pack('<BBBBQI97s', 1, 6, 0, 0, time.monotonic_ns()//1000000, 0, b'') + bytes([27])*3840)\n"
+            "    time.sleep(0.1)\n")
+        path = self.root / "state/test/installed"
+        path.write_text(path.read_text().replace("NBTSTATE1\n", "NBTSTATE2\n") +
+                        "bridge=1.25\nbridge-uses=hud\nbridge-optional=\n")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        slot = self.root / "nbt-bridge1-test.hud"
+        self.wait_for(lambda: slot.exists() and slot.stat().st_size == 3953)
+        self.assertEqual(slot.read_bytes()[113:], bytes([27])*3840)
+        self.assertEqual(command("STOP test"), "OK")
+
+    def test_hud_video_only_publishes_complete_frames(self):
+        self.script_app(
+            "import socket, struct\n"
+            "c = socket.socket(fileno=21)\n"
+            "c.settimeout(2)\n"
+            "def send(kind, fmt, stamp, offset=0, data=b''):\n"
+            "    c.send(struct.pack('<BBBBQI97s',1,kind,fmt,0,stamp,offset,b'')+data)\n"
+            "os.write(3, b'R')\n"
+            "time.sleep(0.35)\n"
+            "now = time.monotonic_ns()//1000000\n"
+            "send(9,0,now)\n"
+            "chunk = bytes([135])*3840\n"
+            "send(8,0,now,0,chunk)\n"
+            "send(8,0,now,7680,chunk)\n"
+            "send(8,6,now,0,chunk)\n"
+            "print('incomplete', flush=True)\n"
+            "for i in range(10): os.write(3, b'R'); time.sleep(.05)\n"
+            "for i in range(4):\n"
+            "    stamp=time.monotonic_ns()//1000000\n"
+            "    os.write(3,b'R')\n"
+            "    for pos in range(0,776240,3840): send(8,0,stamp,pos,chunk[:776240-pos])\n"
+            "    time.sleep(.05)\n"
+            "print('sent',flush=True)\n"
+            "while True:\n    os.write(3, b'R'); time.sleep(.05)\n")
+        path = self.root / "state/test/installed"
+        path.write_text(path.read_text().replace("NBTSTATE1\n", "NBTSTATE2\n") +
+                        "bridge=1.25\nbridge-uses=hud\nbridge-optional=\n")
+        _, command = self.worker()
+        self.assertEqual(command("START test"), "OK")
+        slot = self.root / "nbt-bridge1-test.hud"
+        self.wait_for(lambda: "incomplete" in self.app_log())
+        self.assertFalse(slot.exists())
+        self.wait_for(lambda: "sent" in self.app_log())
+        self.assertEqual(slot.read_bytes()[113:], bytes([135])*776240)
+        self.assertEqual(command("STOP test"), "OK")
+        self.wait_for(lambda: not slot.exists())
+
     def test_display_guidance(self):
         cluster = FakeKombi()
         self.addCleanup(cluster.close)
@@ -2738,6 +2794,29 @@ event("exit")
         self.assertEqual(chunks[0][10:14], struct.pack(">HH", 184, 89))
         self.assertEqual(command("STOP test"), "OK")
         self.wait_for(lambda: not features.exists())
+
+    def test_display_video_requires_park_and_preserves_colour(self):
+        registry = struct.pack("<IHH", 1, 0x0101, 0x8202)
+        rules = ["ID c0000001 " + registry.hex()]
+        for part in range(1, 13):
+            match = "002c0000000081%02x" % part
+            reply = self.most_message(0xc05, bytes([0, 44, 0, part]), fblock=0x82, inst=2, op=13)
+            rules.append(f"ON {match} {reply}")
+        self.most_environment(rules)
+        command, _, features = self.display_host("6wb-nbt")
+        self.assertEqual(features.read_bytes()[2], 24)
+        state = self.root / "nbt-bridge1-manager.kstate"
+        state.write_text(f"{time.monotonic_ns()//1000000} parked\n")
+        self.wait_for(lambda: features.read_bytes()[2:3] == bytes([56]))
+        self.assertEqual(struct.unpack_from("<I", features.read_bytes(), 12)[0], 5)
+        slot = self.root / "nbt-bridge1-example.hud"
+        slot.write_bytes(struct.pack("<BBBBQI97s", 1, 8, 5, 0, time.monotonic_ns()//1000000, 0, b"")
+                         + bytes.fromhex("123457ff") * (184 * 89))
+        self.wait_for(lambda: any("8202070c" in row for row in self.dsi_log()))
+        self.assertTrue(any("ff123457" in row for row in self.dsi_log()))
+        state.write_text(f"{time.monotonic_ns()//1000000} leaving\n")
+        self.wait_for(lambda: features.read_bytes()[2:3] == bytes([24]))
+        self.assertEqual(command("STOP test"), "OK")
 
     def test_display_rejects_wrong_segment_and_suppresses_stale_bitmap(self):
         registry = struct.pack("<IHH", 1, 0x0101, 0x8200)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/process/display.hpp"
+#include "nbt/process/guidance_body.hpp"
 #include "nbt/process/someip_service.hpp"
 #include <new>
 #include <poll.h>
@@ -9,49 +10,7 @@
 namespace nbt {
 namespace process {
 namespace {
-// One next maneuver. Construct its resources and references from scratch.
-// No stored routes, lane lists, coordinates or changes to instance ownership.
-struct Body {
-    uint8_t bytes[320];
-    unsigned size;
-    Body() : bytes(), size(0) {
-        word(200);
-    }
-    void byte(unsigned v) {
-        bytes[size++] = uint8_t(v);
-    }
-    void half(unsigned v) {
-        byte(v >> 8);
-        byte(v);
-    }
-    void word(unsigned v) {
-        half(v >> 16);
-        half(v);
-    }
-    void model(unsigned type, unsigned tag, unsigned subtype = 0) {
-        word(type << 24);
-        byte(subtype ? subtype : type);
-        word(0);
-        word(tag);
-        word(type << 24);
-        byte(subtype ? subtype : type);
-    }
-    void string(const char *text) {
-        unsigned n = size;
-        word(0);
-        half(0xfeff);
-        for (unsigned i = 0; text[i] && size < n + 86; i++) {
-            unsigned char c = uint8_t(text[i]);
-            if (c < 128) {
-                half(c);
-            } else if (c >= 192) {
-                half('?');
-            }
-        }
-        half(0);
-        bytes[n + 3] = uint8_t(size - n - 4);
-    }
-};
+using Body = GuidanceBody;
 unsigned direction(unsigned turn) {
     if (turn <= 2) {
         return 1;
@@ -91,17 +50,13 @@ class Guidance : public Display {
         return n > 0 && send(socket_.get(), record, size_t(n), 0) == n;
     }
     bool request(unsigned method, Body &body) {
-        if (!guidanceIdle(dir_)) {
+        if (!body.complete() || !guidanceIdle(dir_)) {
             return false;
-        }
-        if (body.size >= 17) {
-            body.bytes[12] = uint8_t(body.size - 17);
         }
         if (!++session_) {
             session_ = 1;
         }
-        Body message;
-        message.size = 0;
+        Body message(0);
         message.half(0xb006);
         message.half(method);
         message.word(body.size + 8);
@@ -144,31 +99,12 @@ class Guidance : public Display {
     }
     bool state(unsigned status) {
         Body b;
-        b.model(33, 2);
-        b.word(status == 2 ? 15u << 24 : UINT32_MAX);
-        b.word(UINT32_MAX);
-        b.byte(status);
-        b.word(0);
-        b.word(1u << 31);
-        b.word(0);
-        b.word(0);
-        b.word(0xffefffff);
-        b.word(UINT32_MAX);
-        b.word(UINT32_MAX);
+        b.state(status);
         return request(9, b);
     }
     bool commit(bool visible) {
         Body list, flush;
-        list.model(32, 1);
-        list.word(visible);
-        list.half(visible);
-        list.word(visible ? 4 : 0);
-        if (visible) {
-            list.word(15u << 24);
-        }
-        list.word(0);
-        list.word(0);
-        list.half(0);
+        list.maneuvers(visible);
         return request(12, list) && request(4, flush);
     }
     bool update(const nbt_hud_frame &f) {
@@ -190,35 +126,8 @@ class Guidance : public Display {
         ref.word(4);
         ref.word(3u << 24);
         ref.half(0);
-        dist.model(29, 4);
-        dist.byte(255);
-        double value = turn ? double(nbt_hud_number(f)) : 0;
-        uint64_t bits = 0;
-        memcpy(&bits, &value, sizeof(bits));
-        dist.word(unsigned(bits >> 32));
-        dist.word(unsigned(bits));
-        dist.word(5);
-        dist.half(0x2143);
-        dist.byte(100);
-        dist.byte(100);
-        dist.byte(100);
-        dist.string(metres);
-        dist.byte(3);
-        dist.word(0);
-        dist.word(0);
-        next.model(15, 1);
-        next.half(0);
-        next.word(UINT32_MAX);
-        next.byte(1);
-        next.word(UINT32_MAX);
-        next.byte(turn ? direction(f.detail) : 0);
-        next.word(39u << 24);
-        next.word(UINT32_MAX);
-        next.word(UINT32_MAX);
-        next.word(29u << 24);
-        next.word(0);
-        next.word(0);
-        next.word(0);
+        dist.distance(turn ? double(nbt_hud_number(f)) : 0, metres);
+        next.maneuver(turn ? direction(f.detail) : 0, false);
         const bool fresh = previous_.kind == NBT_HUD_CLEAR;
         return (!fresh || (state(1) && request(2, allocate))) && request(3, road) &&
                request(14, ref) && request(10, dist) && request(10, next) && commit(true) &&
@@ -246,7 +155,7 @@ public:
     unsigned capabilities() const override {
         return 7;
     }
-    bool tick(const nbt_hud_packet &p, uint64_t) override {
+    bool tick(const nbt_hud_packet &p, uint64_t, const uint8_t *) override {
         const nbt_hud_frame &f = p.frame;
         if (f.kind == NBT_HUD_YIELD) {
             if (previous_.kind && !wire(NBT_SOMEIP_CLOSE, NULL, 0)) {

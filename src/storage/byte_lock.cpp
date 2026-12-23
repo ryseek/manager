@@ -2,6 +2,7 @@
 #include "nbt/storage/byte_lock.hpp"
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <string.h>
 namespace nbt {
 namespace storage {

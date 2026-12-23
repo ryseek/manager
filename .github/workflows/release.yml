@@ -83,7 +83,7 @@ jobs:
       # nbt-runner, the release's runner component, is the SDK's (make qnx-runner).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: NBTFoundry/sdk
+          repository: ryseek/sdk
           ref: ${{ steps.sdk.outputs.ref }}
           path: sdk
           persist-credentials: false
@@ -349,6 +349,7 @@ jobs:
           sparse-checkout: |
             release/manager-public.pem
             release/notes
+            legal/NOTICE.txt
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -373,13 +374,16 @@ jobs:
           [[ "$(sha256sum "dist/nbt-manager-$VERSION-x86.nbtr" | cut -d' ' -f1)" == "$VERIFIED_X86" ]] \
             || { echo "::error::nbt-manager-$VERSION-x86.nbtr differs from the verified one"; exit 1; }
           cp release/manager-public.pem dist/nbt-manager-public.pem
-          (cd dist && sha256sum nbt-manager-*.nbtr nbt-manager-*-symbols.tar.gz nbt-manager-public.pem >SHA256SUMS)
+          cp legal/NOTICE.txt dist/NOTICE.txt
+          (cd dist && sha256sum nbt-manager-*.nbtr nbt-manager-*-symbols.tar.gz nbt-manager-public.pem NOTICE.txt >SHA256SUMS)
           fingerprint="$(openssl pkey -pubin -in release/manager-public.pem -outform DER | sha256sum | cut -d' ' -f1)"
           cat >built.md <<EOF
           NBT Manager $VERSION: release sequence $SEQUENCE, compatibility \`$MANAGER_COMPAT\`.
 
           - \`nbt-manager-$VERSION.nbtr\`: NBT EVO.
           - \`nbt-manager-$VERSION-x86.nbtr\`: NBT (x86).
+
+          [Matching source]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA) · [License notices]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/NOTICE.txt)
 
           Signed with the manager key \`nbt-manager-public.pem\` (SHA-256 of its DER: \`$fingerprint\`), built from $GITHUB_SHA by [this workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
           Install it with the desktop installer, or update a car's manager from the phone app.

@@ -5,8 +5,15 @@
 #include "nbt/bridge.h"
 #include "nbt/core/unique_fd.hpp"
 #include "nbt/hud_wire.h"
+#include <memory>
 namespace nbt {
 namespace process {
+// Only the app assembling a frame and the display reading the winner need
+// large buffers. Never put this in a stack packet or share an app pointer.
+struct VideoFrame {
+    nbt_hud_frame header;
+    uint8_t pixels[NBT_HUD_CANVAS_BYTES + 1]; // one extra byte detects oversize slots
+};
 class Hud {
 public:
     Hud()
@@ -20,6 +27,9 @@ public:
                  const char *caps, nbt_app_environment *env);
     int child() const {
         return child_.get();
+    }
+    int input() const {
+        return streaming_ ? host_.get() : -1;
     }
     void poll(uint64_t now, bool active);
     void stop();
@@ -45,6 +55,10 @@ private:
     pid_t pid_;
     uint64_t retry_;
     bool written_;
+    bool streaming_ = false;
+    size_t used_ = 0;
+    std::unique_ptr<VideoFrame> video_;
+    bool append(const nbt_hud_packet &piece);
     void supervise(uint64_t now);
     void shutdown();
 };

@@ -42,6 +42,14 @@ def publish(staged, shipped):
             staged.unlink(missing_ok=True)
 
 
+def publish_notices(directory):
+    """Ship the component notices alongside the signed file, outside its manifest."""
+    with tempfile.TemporaryDirectory(prefix="notices-", dir=directory) as work:
+        staged = Path(work) / "NOTICE.txt"
+        shutil.copyfile(ROOT / "legal/NOTICE.txt", staged)
+        publish(staged, dist_dir() / staged.name)
+
+
 def required(name):
     value = os.environ.get(name, "")
     if not value:
@@ -156,6 +164,7 @@ def package():
             components += ["--component", argument]
         subprocess.run(command(output, version, sequence) + components, check=True)
         verify(output, public, compatibility, build, version, sequence)
+        publish_notices(build)
         publish(output, destination / release_name())
     print(f"Signed release: {destination / release_name()}", flush=True)
 
@@ -196,6 +205,7 @@ def installer():
     shipped = dist_dir() / executable
     staged = build / f"{executable}.staged"
     shutil.copy2(target / "release" / executable, staged)
+    publish_notices(build)
     publish(staged, shipped)
     print(f"Installer: {shipped}", flush=True)
 

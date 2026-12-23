@@ -124,10 +124,16 @@ build/nbt-verify-release manager-v1.nbtr manager-public.pem demo-1
 
 **CI releases.** Pushing a tag `vX.Y.Z` (each part below 1000) runs
 `.github/workflows/release.yml` and publishes `nbt-manager-X.Y.Z.nbtr`, the manager
-public key and `SHA256SUMS` as a GitHub release (a pre-release while X is 0). The
+public key, `NOTICE.txt` and `SHA256SUMS` as a GitHub release (a pre-release while X is 0). The
 release sequence is `X*1000000 + Y*1000 + Z`, so every later tag updates an earlier
 release; a local kit (sequence from its keys directory) cannot replace a CI release
 until its sequence is higher. The worker carries `release/apps-public.pem`.
+
+Keep [NOTICE.txt](../legal/NOTICE.txt) with redistributed binaries. The local
+release and installer targets place it beside their output. CI includes it in
+the published checksums and links to the matching source in the release notes.
+For a hand-built package, provide the notices and corresponding source yourself.
+See [component licenses](../legal/README.md#kombi-video).
 
 Each release has notes for car owners, `release/notes/X.Y.Z.md`
 (`release/notes/README.md`): the build refuses a tag without them, and the

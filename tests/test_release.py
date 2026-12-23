@@ -186,6 +186,16 @@ class ReleaseTests(unittest.TestCase):
         result = run(COPY, source, self.root / "manager.pub", "demo-1", 0, output, "special")
         self.assertEqual(result.returncode, 1)
 
+    def test_pip_driver_sources(self):
+        driver = ROOT / "src/kombi/factory"
+        sources = list(driver.glob("*.cpp"))
+        self.assertIn(driver / "guidance.cpp", sources)
+        for path in sources + [ROOT / "include/nbt/process/guidance_body.hpp"]:
+            with self.subTest(path=path):
+                text = path.read_text()
+                self.assertEqual(text.splitlines()[0], "// SPDX-License-Identifier: MPL-2.0")
+                self.assertNotIn("kombi_graph_template", text)
+
     def test_complete_release_packaging_and_stale_installer_rejection(self):
         with tempfile.TemporaryDirectory(prefix="build release ") as temporary:
             build = Path(temporary) / "build"
@@ -230,7 +240,8 @@ class ReleaseTests(unittest.TestCase):
             for _ in range(2):
                 result = subprocess.run(command + ["package"], env=environment, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(sorted(p.name for p in dist.iterdir()), ["manager.nbtr"])
+                self.assertEqual(sorted(p.name for p in dist.iterdir()), ["NOTICE.txt", "manager.nbtr"])
+                self.assertEqual((dist / "NOTICE.txt").read_bytes(), (ROOT / "legal/NOTICE.txt").read_bytes())
                 self.assertFalse((build / "manager.nbtr").exists())
                 built = (dist / "manager.nbtr").read_bytes()
                 verified = run(VERIFY, dist / "manager.nbtr", self.root / "manager.pub", "demo-1")
@@ -241,7 +252,7 @@ class ReleaseTests(unittest.TestCase):
             result = subprocess.run(command + ["package"], env=environment, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual((dist / "manager.nbtr").read_bytes(), built)
-            self.assertEqual(sorted(p.name for p in dist.iterdir()), ["manager.nbtr"])
+            self.assertEqual(sorted(p.name for p in dist.iterdir()), ["NOTICE.txt", "manager.nbtr"])
             environment["MANAGER_PUBLIC_KEY"] = str(self.root / "manager.pub")
             environment["MANAGER_SEQUENCE"] = "2"
             result = subprocess.run(command + ["installer"], env=environment, capture_output=True)

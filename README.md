@@ -153,6 +153,26 @@ flowchart TB
 | Capture shim | `src/capture/` | Keeps the controller from iDrive while the manager is shown |
 | Self test | `apps/selftest/`, `src/worker/self_test*.cpp`, `src/gui/selftest_*.cpp` | Settings › Maintenance › Self test: bundled test applications in three forms ([docs/self-test.md](docs/self-test.md)) |
 
+## HUD and cluster output in this fork
+
+Use the [shared HUD bridge](docs/hud-bridge.md) for text, turns, gauges,
+maps, drawings and full-colour BGRA frames. All share one `hud` permission,
+one socket and one queue. Build against [ryseek/sdk](https://github.com/ryseek/sdk)
+at the revision in [sdk.ref](sdk.ref). Older HUD apps keep working. Apps
+built for the retired `kombi-video` interface need to migrate and rebuild.
+
+The **G30** profile follows the car's choice of HUD or cluster for PiP.
+The **Supra J29** profile supports PiP only on the **460 × 237 cluster**.
+Enabling HUD navigation on the Supra leaves video in the cluster and
+allows native turn guidance on the HUD. The existing MOST drivers handle
+6WA and both 6WB layouts. Full-colour output requires Park.
+
+On NBT Evo the experimental [PiP backend](src/kombi/factory/) needs a matching
+plugin, the dedicated local address `160.48.199.120` and an 800 × 480
+secondary Screen display. See the [capture comparison and test limits](docs/pip-evidence.md).
+Build with `KOMBI_OUTPUT=off` to omit that backend. The shared HUD API,
+MOST drivers and typed G30/J29 guidance remain available.
+
 ## Build and test
 
 Host requirements: a C++11 compiler, a C99 compiler for LVGL and zstd, OpenSSL
@@ -342,7 +362,8 @@ link.
 
 ## License
 
-Copyright (c) 2026 Fabien Poussin. Original code, tests, build scripts and documentation are licensed under **MPL-2.0**; see [LICENSE](LICENSE).
+Copyright (c) 2026 Fabien Poussin. NBTFoundry’s original code, tests, build scripts and documentation are licensed under **MPL-2.0**. See [LICENSE](LICENSE).
+The [HUD and PiP additions](legal/README.md#kombi-video) in this fork are also licensed under **MPL-2.0**.
 
 Original NBTFoundry logos, artwork and screenshots are under **MPL-2.0**, including copies in other NBTFoundry repositories. Third-party code, fonts, game data and their notices retain their own terms. Copyright permission for artwork does not grant trademark rights or imply endorsement by BMW AG or id Software.
 

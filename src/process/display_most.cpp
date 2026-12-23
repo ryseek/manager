@@ -169,9 +169,14 @@ public:
         return true;
     }
     unsigned capabilities() const override {
-        return self_ && node_ && !factory_ ? NBT_HUD_GRAPHICS | (bitmap_ ? NBT_HUD_MAP : 7) : 0;
+        return self_ && node_ && !factory_
+                   ? NBT_HUD_GRAPHICS | (bitmap_ ? NBT_HUD_MAP | NBT_HUD_STREAM : 7)
+                   : 0;
     }
-    bool tick(const nbt_hud_packet &p, uint64_t now) override {
+    uint8_t target() const override {
+        return !bitmap_ ? 0 : instance_ ? NBT_HUD_184_89 : NBT_HUD_250_116;
+    }
+    bool tick(const nbt_hud_packet &p, uint64_t now, const uint8_t *video) override {
         if (nbt_most_service_poll(now) || !receive()) {
             return false;
         }
@@ -182,7 +187,9 @@ public:
             forget();
             return true;
         }
-        if (p.frame.kind == NBT_HUD_CLEAR || !nbt_hud_valid(p.frame, now)) {
+        const bool stream = p.frame.kind == NBT_HUD_VIDEO;
+        if (p.frame.kind == NBT_HUD_CLEAR || !nbt_hud_valid(p.frame, now) ||
+            (stream && (!video || !bitmap_ || (p.frame.detail && p.frame.detail != target())))) {
             if (last_.frame.kind != NBT_HUD_CLEAR) {
                 if (deadline_) {
                     quiet_ = now + 10000;
@@ -219,7 +226,9 @@ public:
         }
         if (index_ == batch_.count) {
             nbt_hud_frame prev = last_.frame;
-            memcpy(prev.time, p.frame.time, sizeof(prev.time));
+            if (!stream) {
+                memcpy(prev.time, p.frame.time, sizeof(prev.time));
+            }
             if (!memcmp(&prev, &p.frame, sizeof(prev)) &&
                 (p.frame.kind != NBT_HUD_IMAGE ||
                  !memcmp(last_.pixels, p.pixels, sizeof(p.pixels)))) {
@@ -228,7 +237,7 @@ public:
             last_ = p;
             batch_.count = index_ = 0;
             if (bitmap_) {
-                batch_.bitmap(p, instance_ != 0, shown_);
+                batch_.bitmap(p, instance_ != 0, shown_, stream ? video : nullptr);
             } else {
                 batch_.vector(p.frame, f15_, compact_);
             }
